@@ -4,6 +4,7 @@ import { z } from "zod";
 
 export const chatMessages = pgTable("chat_messages", {
   id: serial("id").primaryKey(),
+  sessionKey: text("session_key").notNull(), // Format: "bookId_chat_sessionId"
   message: text("message").notNull(),
   response: text("response").notNull(),
   model: text("model").notNull(),
@@ -115,6 +116,7 @@ export const testResults = pgTable("test_results", {
 
 // Insert schemas
 export const insertChatMessageSchema = createInsertSchema(chatMessages).pick({
+  sessionKey: true,
   message: true,
   response: true,
   model: true,

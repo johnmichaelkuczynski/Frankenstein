@@ -283,9 +283,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { message, model } = chatRequestSchema.parse(req.body);
       const user = await getCurrentUser(req);
+      const sessionKey = getSessionKey(req);
       
-      // Get conversation history for context
-      const chatHistory = await storage.getChatMessages();
+      // Get conversation history for context using sessionKey
+      const chatHistory = await storage.getChatMessages(sessionKey);
       
       const fullResponse = await generateAIResponse(model, message, false, chatHistory);
       
@@ -304,11 +305,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       await storage.createChatMessage({
+        sessionKey,
         message,
         response: fullResponse,
         model,
         context: { documentContext: true }
-      });
+      }, sessionKey);
       
       res.json({ response, isPreview });
     } catch (error) {
@@ -355,10 +357,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Helper function to generate session key for this book
+  const getSessionKey = (req: any) => {
+    const bookId = "frankenstein";
+    return `${bookId}_chat_${req.session.id}`;
+  };
+
   // Get chat history
   app.get("/api/chat/history", async (req, res) => {
     try {
-      const messages = await storage.getChatMessages();
+      const sessionKey = getSessionKey(req);
+      const messages = await storage.getChatMessages(sessionKey);
       res.json(messages);
     } catch (error) {
       console.error("Chat history error:", error);
@@ -369,7 +378,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Clear chat history
   app.delete("/api/chat/clear", async (req, res) => {
     try {
-      await storage.clearChatMessages();
+      const sessionKey = getSessionKey(req);
+      await storage.clearChatMessages(sessionKey);
       res.json({ success: true });
     } catch (error) {
       console.error("Clear chat error:", error);
