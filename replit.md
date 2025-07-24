@@ -812,11 +812,12 @@ Preferred communication style: Simple, everyday language.
   - Optimal balance achieved between navigation, content, and chat interface areas
   - Layout provides maximum reading space while maintaining full functionality
 - July 24, 2025: ISOLATED SESSION KEY IMPLEMENTATION - Complete book-specific chat session isolation
-  - IMPLEMENTED isolated session key per book using `frankenstein_chat_${sessionId}` format
+  - IMPLEMENTED isolated session key per book using `newfreedom_chat_${sessionId}` format
   - Updated database schema with sessionKey field in chat_messages table for proper isolation
   - Modified storage interface and all methods (create, get, clear) to use sessionKey parameter
   - Updated all chat routes (/api/chat, /api/chat/history, /api/chat/clear) to use book-specific session keys
   - Applied database migration successfully - schema changes deployed to production
   - Each book now maintains completely separate chat sessions preventing cross-contamination
-  - Chat messages from other books cannot appear in this Frankenstein app instance
+  - Chat messages from other books cannot appear in this New Freedom app instance
   - Session isolation ensures scalable multi-book architecture with proper data separation
+  - Updated session key from "frankenstein" to "newfreedom" for this app instance

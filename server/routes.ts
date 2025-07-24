@@ -361,7 +361,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Helper function to generate session key for this book
   const getSessionKey = (req: any) => {
-    const bookId = "frankenstein";
+    const bookId = "newfreedom";
     return `${bookId}_chat_${req.session.id}`;
   };
 
