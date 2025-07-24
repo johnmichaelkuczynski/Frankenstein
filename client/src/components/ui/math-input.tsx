@@ -12,6 +12,8 @@ interface MathInputProps {
   placeholder?: string;
   className?: string;
   showPreview?: boolean;
+  showMathKeyboard?: boolean;
+  onKeyDown?: (e: React.KeyboardEvent) => void;
 }
 
 export default function MathInput({ 
@@ -19,7 +21,9 @@ export default function MathInput({
   onChange, 
   placeholder = "Type your message or click the calculator icon for math notation...",
   className = "",
-  showPreview = true
+  showPreview = true,
+  showMathKeyboard = true,
+  onKeyDown
 }: MathInputProps) {
   const [showPalette, setShowPalette] = useState(false);
   const [palettePosition, setPalettePosition] = useState({ x: 100, y: 100 });
@@ -214,6 +218,10 @@ export default function MathInput({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => {
+            // Call the passed onKeyDown handler first
+            if (onKeyDown) {
+              onKeyDown(e);
+            }
             // Prevent form submission on Enter key
             if (e.key === 'Enter' && !e.shiftKey) {
               e.stopPropagation();
@@ -222,20 +230,22 @@ export default function MathInput({
           placeholder={placeholder}
           className={cn("pr-10", className)}
         />
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            setShowPalette(!showPalette);
-          }}
-          className="absolute top-2 right-2 h-6 w-6 p-0"
-          title="Open math keyboard"
-        >
-          <Calculator className="h-4 w-4" />
-        </Button>
+        {showMathKeyboard && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setShowPalette(!showPalette);
+            }}
+            className="absolute top-2 right-2 h-6 w-6 p-0"
+            title="Open math keyboard"
+          >
+            <Calculator className="h-4 w-4" />
+          </Button>
+        )}
       </div>
       
       {createHybridDisplay()}

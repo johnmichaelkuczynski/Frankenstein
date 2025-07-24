@@ -337,7 +337,7 @@ export default function ChatInterface({ selectedModel, mathMode = true, selected
                       <div className="flex-1">
                         <div 
                           className={`text-lg text-foreground prose prose-lg max-w-none chat-response ${mathMode ? 'math-enabled' : 'math-disabled'}`}
-                          dangerouslySetInnerHTML={renderMessageContent(chat.response)}
+                          dangerouslySetInnerHTML={{ __html: renderMessageContent(chat.response) }}
                         />
                         {/* Export Controls */}
                         <div className="flex items-center space-x-2 mt-3 pt-2 border-t border-blue-200">
@@ -407,21 +407,20 @@ export default function ChatInterface({ selectedModel, mathMode = true, selected
             </div>
           )}
           
-          <form onSubmit={handleSubmit} onKeyDown={(e) => {
-            // Only submit on Shift+Enter, not just Enter
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
-            } else if (e.key === 'Enter' && e.shiftKey) {
-              e.preventDefault();
-              handleSubmit(e as any);
-            }
-          }} className="space-y-3">
+          <form onSubmit={handleSubmit} className="space-y-3">
             <MathInput
               value={message}
               onChange={setMessage}
               placeholder={selectedText ? "Ask about the selected text... Click the calculator icon for math notation" : "Ask a question about the document... Click the calculator icon for math notation"}
               className="min-h-[80px]"
-              showPreview={mathMode}
+              showPreview={false}
+              showMathKeyboard={mathMode}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  handleSubmit(e as any);
+                }
+              }}
             />
             <div className="flex justify-end">
               <Button 
