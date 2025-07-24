@@ -58,6 +58,12 @@ export default function ChatInterface({ selectedModel, mathMode = true, selected
 
   // Function to render markdown-style text
   const renderMessageContent = (content: string) => {
+    // Make sure content is a string
+    if (typeof content !== 'string') {
+      console.error('Content is not a string:', content);
+      return '<p>Error displaying message</p>';
+    }
+
     // Process content based on math mode first
     const processedContent = processContentForMathMode(content);
     
@@ -96,7 +102,7 @@ export default function ChatInterface({ selectedModel, mathMode = true, selected
       .replace(/\n\n/g, '<br/><br/>')
       .replace(/\n/g, '<br/>');
 
-    return { __html: formattedContent };
+    return formattedContent;
   };
 
   const chatMutation = useMutation({

@@ -285,6 +285,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const user = await getCurrentUser(req);
       const sessionKey = getSessionKey(req);
       
+      console.log("Chat user check:", { user: user?.username, isAdmin: isAdmin(user), canAccess: canAccessFeature(user) });
+      
       // Get conversation history for context using sessionKey
       const chatHistory = await storage.getChatMessages(sessionKey);
       
