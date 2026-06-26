@@ -39,6 +39,10 @@ app.use((req, res, next) => {
 });
 
 (async () => {
+  // Log which API keys are available at startup
+  const keys = ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "DEEPSEEK_API_KEY", "PERPLEXITY_API_KEY", "AZURE_SPEECH_KEY", "AZURE_SPEECH_ENDPOINT"];
+  keys.forEach(k => log(`${k}: ${process.env[k] ? "✓ ACTIVE" : "✗ NOT SET"}`));
+
   const server = await registerRoutes(app);
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
