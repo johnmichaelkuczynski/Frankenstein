@@ -10,9 +10,8 @@ import { getFullDocumentContent } from "./services/document-processor";
 import { generatePDF } from "./services/pdf-generator";
 import { transcribeAudio } from "./services/speech-service";
 import { register, login, createSession, getUserFromSession, canAccessFeature, getPreviewResponse, isAdmin, hashPassword } from "./auth";
-import { createPaypalOrder, capturePaypalOrder, loadPaypalDefault, verifyPaypalTransaction } from "./safe-paypal";
 import { isAdmin as isAdminHelper, canAccessFeature as canAccessHelper, getPreviewText } from "./services/auth-helpers";
-import { chatRequestSchema, instructionRequestSchema, rewriteRequestSchema, quizRequestSchema, studyGuideRequestSchema, studentTestRequestSchema, submitTestRequestSchema, podcastRequestSchema, registerRequestSchema, loginRequestSchema, purchaseRequestSchema, type AIModel } from "@shared/schema";
+import { chatRequestSchema, instructionRequestSchema, rewriteRequestSchema, quizRequestSchema, studyGuideRequestSchema, studentTestRequestSchema, submitTestRequestSchema, podcastRequestSchema, registerRequestSchema, loginRequestSchema, type AIModel } from "@shared/schema";
 import multer from "multer";
 
 declare module 'express-session' {
@@ -211,70 +210,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Get user error:", error);
       res.status(500).json({ error: "Failed to get user" });
-    }
-  });
-
-  // PayPal routes
-  app.get("/paypal/setup", async (req, res) => {
-    try {
-      await loadPaypalDefault(req, res);
-    } catch (error) {
-      console.error("PayPal setup error:", error);
-      res.status(500).json({ error: "PayPal configuration error" });
-    }
-  });
-
-  app.post("/paypal/order", async (req, res) => {
-    await createPaypalOrder(req, res);
-  });
-
-  app.post("/paypal/order/:orderID/capture", async (req, res) => {
-    await capturePaypalOrder(req, res);
-  });
-
-  // Separate endpoint for crediting user after payment verification
-  app.post("/api/verify-payment", async (req, res) => {
-    try {
-      const { orderID } = req.body;
-      const user = await getCurrentUser(req);
-      
-      if (!user) {
-        return res.status(401).json({ error: "Not authenticated" });
-      }
-      
-      // Verify the payment with PayPal
-      const isPaymentVerified = await verifyPaypalTransaction(orderID);
-      
-      if (!isPaymentVerified) {
-        return res.status(400).json({ error: "Payment verification failed" });
-      }
-      
-      // Get the verified order details from PayPal - handled by verifyPaypalTransaction
-      // We don't need to directly access ordersController here since verification handles it
-      
-      // For now, default to basic package - in production, you'd get this from PayPal verification
-      const amount = "10.00"; // Default amount for basic package
-      
-      const creditMap = {
-        "5.00": 5000,
-        "10.00": 20000, 
-        "100.00": 500000,
-        "1000.00": 10000000
-      };
-      
-      const credits = creditMap[amount] || 20000;
-      
-      // Only credit after successful verification
-      await storage.updateUserCredits(user.id, user.credits + credits);
-      
-      res.json({
-        success: true,
-        credits_added: credits,
-        new_balance: user.credits + credits
-      });
-    } catch (error) {
-      console.error("Payment verification error:", error);
-      res.status(500).json({ error: "Failed to verify payment" });
     }
   });
 

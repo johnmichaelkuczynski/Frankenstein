@@ -110,8 +110,8 @@ export function getPreviewResponse(fullResponse: string, isUnregistered: boolean
   const previewText = previewWords.join(' ') + '...';
   
   if (isUnregistered) {
-    return previewText + '\n\n[PREVIEW - Please register and purchase credits to see the complete response. Click here to register and buy credits.]';
+    return previewText + '\n\n[PREVIEW - Please register and sign in to see the complete response.]';
   } else {
-    return previewText + '\n\n[PREVIEW - Purchase credits to see the complete response. Click here to buy credits.]';
+    return previewText + '\n\n[PREVIEW - Sign in to see the complete response.]';
   }
 }

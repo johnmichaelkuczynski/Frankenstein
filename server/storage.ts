@@ -1,4 +1,4 @@
-import { chatMessages, instructions, rewrites, quizzes, studyGuides, studentTests, users, sessions, purchases, testResults, podcasts, type ChatMessage, type InsertChatMessage, type Instruction, type InsertInstruction, type Rewrite, type InsertRewrite, type Quiz, type InsertQuiz, type StudyGuide, type InsertStudyGuide, type StudentTest, type InsertStudentTest, type User, type InsertUser, type Session, type InsertSession, type Purchase, type InsertPurchase, type TestResult, type InsertTestResult, type Podcast, type InsertPodcast } from "@shared/schema";
+import { chatMessages, instructions, rewrites, quizzes, studyGuides, studentTests, users, sessions, testResults, podcasts, type ChatMessage, type InsertChatMessage, type Instruction, type InsertInstruction, type Rewrite, type InsertRewrite, type Quiz, type InsertQuiz, type StudyGuide, type InsertStudyGuide, type StudentTest, type InsertStudentTest, type User, type InsertUser, type Session, type InsertSession, type TestResult, type InsertTestResult, type Podcast, type InsertPodcast } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc } from "drizzle-orm";
 
@@ -35,10 +35,6 @@ export interface IStorage {
   getSession(sessionId: string): Promise<Session | null>;
   deleteSession(sessionId: string): Promise<void>;
   
-  // Purchase management
-  createPurchase(purchase: InsertPurchase): Promise<Purchase>;
-  getPurchasesByUserId(userId: number): Promise<Purchase[]>;
-  updatePurchaseStatus(purchaseId: number, status: string): Promise<void>;
   
   // Test results management
   createTestResult(testResult: InsertTestResult): Promise<TestResult>;
@@ -62,7 +58,6 @@ export class MemStorage implements IStorage {
   private users: Map<number, User>;
   private usersByUsername: Map<string, User>;
   private sessions: Map<string, Session>;
-  private purchases: Map<number, Purchase>;
   private podcasts: Map<number, Podcast>;
   private testResults: Map<number, TestResult>;
   private currentChatId: number;
@@ -72,7 +67,6 @@ export class MemStorage implements IStorage {
   private currentStudyGuideId: number;
   private currentStudentTestId: number;
   private currentUserId: number;
-  private currentPurchaseId: number;
   private currentPodcastId: number;
   private currentTestResultId: number;
 
@@ -86,7 +80,6 @@ export class MemStorage implements IStorage {
     this.users = new Map();
     this.usersByUsername = new Map();
     this.sessions = new Map();
-    this.purchases = new Map();
     this.podcasts = new Map();
     this.testResults = new Map();
     this.currentChatId = 1;
@@ -96,7 +89,6 @@ export class MemStorage implements IStorage {
     this.currentStudyGuideId = 1;
     this.currentStudentTestId = 1;
     this.currentUserId = 1;
-    this.currentPurchaseId = 1;
     this.currentPodcastId = 1;
     this.currentTestResultId = 1;
   }
@@ -312,31 +304,6 @@ export class MemStorage implements IStorage {
     this.sessions.delete(sessionId);
   }
 
-  // Purchase management methods
-  async createPurchase(insertPurchase: InsertPurchase): Promise<Purchase> {
-    const id = this.currentPurchaseId++;
-    const purchase: Purchase = {
-      ...insertPurchase,
-      id,
-      createdAt: new Date(),
-    };
-    this.purchases.set(id, purchase);
-    return purchase;
-  }
-
-  async getPurchasesByUserId(userId: number): Promise<Purchase[]> {
-    return Array.from(this.purchases.values())
-      .filter(purchase => purchase.userId === userId)
-      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-  }
-
-  async updatePurchaseStatus(purchaseId: number, status: string): Promise<void> {
-    const purchase = this.purchases.get(purchaseId);
-    if (purchase) {
-      const updatedPurchase = { ...purchase, status };
-      this.purchases.set(purchaseId, updatedPurchase);
-    }
-  }
 
   // Test results management
   async createTestResult(insertTestResult: InsertTestResult): Promise<TestResult> {
@@ -551,27 +518,6 @@ export class DatabaseStorage implements IStorage {
     await db.delete(sessions).where(eq(sessions.id, sessionId));
   }
 
-  // Purchase management methods
-  async createPurchase(insertPurchase: InsertPurchase): Promise<Purchase> {
-    const [purchase] = await db.insert(purchases).values({
-      ...insertPurchase,
-      status: insertPurchase.status || "pending",
-      paypalOrderId: insertPurchase.paypalOrderId ?? null
-    }).returning();
-    return purchase;
-  }
-
-  async getPurchasesByUserId(userId: number): Promise<Purchase[]> {
-    return await db.select().from(purchases)
-      .where(eq(purchases.userId, userId))
-      .orderBy(desc(purchases.createdAt));
-  }
-
-  async updatePurchaseStatus(purchaseId: number, status: string): Promise<void> {
-    await db.update(purchases)
-      .set({ status })
-      .where(eq(purchases.id, purchaseId));
-  }
 
   // Test results management methods
   async createTestResult(insertTestResult: InsertTestResult): Promise<TestResult> {
