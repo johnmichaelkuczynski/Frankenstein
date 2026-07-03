@@ -14,13 +14,12 @@ import StudyGuideModal from "@/components/study-guide-modal";
 import StudentTestModal from "@/components/student-test-modal";
 
 import ChunkingModal from "@/components/chunking-modal";
-import AuthModal from "@/components/auth-modal";
 import { PodcastModal } from "@/components/podcast-modal";
+import { SignedIn, SignedOut, SignInButton, UserButton, useUser } from "@clerk/clerk-react";
 
 
 import { initializeMathRenderer } from "@/lib/math-renderer";
 import { bookContent } from "@shared/book-content";
-import { useAuth } from "@/hooks/use-auth";
 import type { AIModel } from "@shared/schema";
 
 // Helper function to get full document content from bookContent
@@ -29,7 +28,10 @@ function getFullDocumentContent(): string {
 }
 
 export default function LivingBook() {
-  const { user, logout, isAuthenticated } = useAuth();
+  const { user: clerkUser } = useUser();
+  const user = clerkUser
+    ? { username: clerkUser.username || clerkUser.primaryEmailAddress?.emailAddress || "Account" }
+    : null;
   const [selectedModel, setSelectedModel] = useState<AIModel>("openai");
   const [mathMode, setMathMode] = useState<boolean>(true);
 
@@ -53,8 +55,6 @@ export default function LivingBook() {
 
   const [chunkingModalOpen, setChunkingModalOpen] = useState(false);
   const [pendingChunkText, setPendingChunkText] = useState<string>("");
-  const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authModalTab, setAuthModalTab] = useState<"login" | "register">("login");
 
 
 
@@ -192,12 +192,6 @@ export default function LivingBook() {
     setPendingChunkText("");
   };
 
-  const openAuthModal = (tab: "login" | "register") => {
-    setAuthModalTab(tab);
-    setAuthModalOpen(true);
-  };
-
-
 
 
 
@@ -279,49 +273,29 @@ export default function LivingBook() {
                 onModelChange={setSelectedModel} 
               />
 
-              {/* Authentication section - MOBILE RESPONSIVE */}
-              {isAuthenticated && user ? (
-                <div className="flex items-center space-x-1 sm:space-x-2 border-l pl-1 sm:pl-2 ml-1 sm:ml-2">
-                  <div className="text-xs sm:text-sm hidden md:block">
-                    <span className="font-medium">{user.username}</span>
-                    <div className="text-xs text-muted-foreground">
-                      {(user.credits || 0).toLocaleString()} credits
+              {/* Authentication section - Clerk */}
+              <div className="flex items-center space-x-1 sm:space-x-2 border-l pl-1 sm:pl-2 ml-1 sm:ml-2">
+                <SignedIn>
+                  {user && (
+                    <div className="text-xs sm:text-sm hidden md:block">
+                      <span className="font-medium">{user.username}</span>
                     </div>
-                  </div>
-                  <div className="text-xs block md:hidden">
-                    <span className="font-medium">{(user.credits || 0).toLocaleString()}</span>
-                  </div>
-
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={logout}
-                    className="flex items-center space-x-1"
-                  >
-                    <LogOut className="h-4 w-4" />
-                  </Button>
-                </div>
-              ) : (
-                <div className="flex items-center space-x-1 sm:space-x-2 border-l pl-1 sm:pl-2 ml-1 sm:ml-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => openAuthModal("login")}
-                    className="flex items-center space-x-1"
-                  >
-                    <User className="h-4 w-4" />
-                    <span className="hidden sm:inline">Login</span>
-                  </Button>
-                  <Button
-                    size="sm"
-                    onClick={() => openAuthModal("register")}
-                    className="flex items-center space-x-1"
-                  >
-                    <User className="h-4 w-4" />
-                    <span className="hidden sm:inline">Register</span>
-                  </Button>
-                </div>
-              )}
+                  )}
+                  <UserButton afterSignOutUrl="/" />
+                </SignedIn>
+                <SignedOut>
+                  <SignInButton mode="modal">
+                    <Button
+                      size="sm"
+                      className="flex items-center space-x-1"
+                      data-testid="button-sign-in"
+                    >
+                      <User className="h-4 w-4" />
+                      <span className="hidden sm:inline">Sign in</span>
+                    </Button>
+                  </SignInButton>
+                </SignedOut>
+              </div>
             </div>
           </div>
         </div>
@@ -431,13 +405,6 @@ export default function LivingBook() {
         onClose={handleChunkingModalClose}
         text={pendingChunkText}
         onChunkAction={handleChunkAction}
-      />
-
-      {/* Authentication Modal */}
-      <AuthModal
-        isOpen={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
-        defaultTab={authModalTab}
       />
 
     </div>

@@ -1,4 +1,4 @@
-import { chatMessages, instructions, rewrites, quizzes, studyGuides, studentTests, users, sessions, testResults, podcasts, type ChatMessage, type InsertChatMessage, type Instruction, type InsertInstruction, type Rewrite, type InsertRewrite, type Quiz, type InsertQuiz, type StudyGuide, type InsertStudyGuide, type StudentTest, type InsertStudentTest, type User, type InsertUser, type Session, type InsertSession, type TestResult, type InsertTestResult, type Podcast, type InsertPodcast } from "@shared/schema";
+import { chatMessages, instructions, rewrites, quizzes, studyGuides, studentTests, users, testResults, podcasts, type ChatMessage, type InsertChatMessage, type Instruction, type InsertInstruction, type Rewrite, type InsertRewrite, type Quiz, type InsertQuiz, type StudyGuide, type InsertStudyGuide, type StudentTest, type InsertStudentTest, type User, type InsertUser, type TestResult, type InsertTestResult, type Podcast, type InsertPodcast } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc } from "drizzle-orm";
 
@@ -25,17 +25,10 @@ export interface IStorage {
   createUser(user: InsertUser): Promise<User>;
   getUserById(id: number): Promise<User | null>;
   getUserByUsername(username: string): Promise<User | null>;
-  updateUserCredits(userId: number, credits: number): Promise<User | null>;
+  getUserByClerkId(clerkId: string): Promise<User | null>;
   updateUserLastLogin(userId: number): Promise<void>;
   deleteUser(userId: number): Promise<void>;
-  resetUserPassword(username: string, passwordHash: string): Promise<User | null>;
-  
-  // Session management
-  createSession(session: InsertSession): Promise<Session>;
-  getSession(sessionId: string): Promise<Session | null>;
-  deleteSession(sessionId: string): Promise<void>;
-  
-  
+
   // Test results management
   createTestResult(testResult: InsertTestResult): Promise<TestResult>;
   getTestResultsByUserId(userId: number): Promise<TestResult[]>;
@@ -57,7 +50,7 @@ export class MemStorage implements IStorage {
   private studentTests: Map<number, StudentTest>;
   private users: Map<number, User>;
   private usersByUsername: Map<string, User>;
-  private sessions: Map<string, Session>;
+  private usersByClerkId: Map<string, User>;
   private podcasts: Map<number, Podcast>;
   private testResults: Map<number, TestResult>;
   private currentChatId: number;
@@ -79,7 +72,7 @@ export class MemStorage implements IStorage {
     this.studentTests = new Map();
     this.users = new Map();
     this.usersByUsername = new Map();
-    this.sessions = new Map();
+    this.usersByClerkId = new Map();
     this.podcasts = new Map();
     this.testResults = new Map();
     this.currentChatId = 1;
@@ -218,17 +211,17 @@ export class MemStorage implements IStorage {
   // User management methods
   async createUser(insertUser: InsertUser): Promise<User> {
     const id = this.currentUserId++;
-    // Give admin unlimited credits
-    const credits = insertUser.username === 'jmkuczynski' ? 999999999 : insertUser.credits;
     const user: User = {
-      ...insertUser,
       id,
-      credits,
+      clerkId: insertUser.clerkId ?? null,
+      username: insertUser.username,
+      email: insertUser.email ?? null,
       createdAt: new Date(),
       lastLogin: null,
     };
     this.users.set(id, user);
     this.usersByUsername.set(user.username, user);
+    if (user.clerkId) this.usersByClerkId.set(user.clerkId, user);
     return user;
   }
 
@@ -240,15 +233,8 @@ export class MemStorage implements IStorage {
     return this.usersByUsername.get(username) || null;
   }
 
-  async updateUserCredits(userId: number, credits: number): Promise<User | null> {
-    const user = this.users.get(userId);
-    if (user) {
-      const updatedUser = { ...user, credits };
-      this.users.set(userId, updatedUser);
-      this.usersByUsername.set(user.username, updatedUser);
-      return updatedUser;
-    }
-    return null;
+  async getUserByClerkId(clerkId: string): Promise<User | null> {
+    return this.usersByClerkId.get(clerkId) || null;
   }
 
   async updateUserLastLogin(userId: number): Promise<void> {
@@ -257,6 +243,7 @@ export class MemStorage implements IStorage {
       const updatedUser = { ...user, lastLogin: new Date() };
       this.users.set(userId, updatedUser);
       this.usersByUsername.set(user.username, updatedUser);
+      if (updatedUser.clerkId) this.usersByClerkId.set(updatedUser.clerkId, updatedUser);
     }
   }
 
@@ -265,45 +252,9 @@ export class MemStorage implements IStorage {
     if (user) {
       this.users.delete(userId);
       this.usersByUsername.delete(user.username);
+      if (user.clerkId) this.usersByClerkId.delete(user.clerkId);
     }
   }
-
-  async resetUserPassword(username: string, passwordHash: string): Promise<User | null> {
-    const user = this.usersByUsername.get(username);
-    if (user) {
-      const updatedUser = { ...user, passwordHash, credits: 999999999 };
-      this.users.set(user.id, updatedUser);
-      this.usersByUsername.set(username, updatedUser);
-      return updatedUser;
-    }
-    return null;
-  }
-
-  // Session management methods
-  async createSession(insertSession: InsertSession): Promise<Session> {
-    const session: Session = {
-      ...insertSession,
-      createdAt: new Date(),
-    };
-    this.sessions.set(session.id, session);
-    return session;
-  }
-
-  async getSession(sessionId: string): Promise<Session | null> {
-    const session = this.sessions.get(sessionId);
-    if (session && session.expiresAt > new Date()) {
-      return session;
-    }
-    if (session) {
-      this.sessions.delete(sessionId);
-    }
-    return null;
-  }
-
-  async deleteSession(sessionId: string): Promise<void> {
-    this.sessions.delete(sessionId);
-  }
-
 
   // Test results management
   async createTestResult(insertTestResult: InsertTestResult): Promise<TestResult> {
@@ -450,14 +401,9 @@ export class DatabaseStorage implements IStorage {
     return studentTest || null;
   }
 
-  // User management methods with admin support
+  // User management methods (Clerk-backed)
   async createUser(insertUser: InsertUser): Promise<User> {
-    // Give admin unlimited credits
-    const credits = insertUser.username === 'jmkuczynski' ? 999999999 : (insertUser.credits || 0);
-    const [user] = await db.insert(users).values({
-      ...insertUser,
-      credits
-    }).returning();
+    const [user] = await db.insert(users).values(insertUser).returning();
     return user;
   }
 
@@ -471,11 +417,8 @@ export class DatabaseStorage implements IStorage {
     return user || null;
   }
 
-  async updateUserCredits(userId: number, credits: number): Promise<User | null> {
-    const [user] = await db.update(users)
-      .set({ credits })
-      .where(eq(users.id, userId))
-      .returning();
+  async getUserByClerkId(clerkId: string): Promise<User | null> {
+    const [user] = await db.select().from(users).where(eq(users.clerkId, clerkId));
     return user || null;
   }
 
@@ -488,36 +431,6 @@ export class DatabaseStorage implements IStorage {
   async deleteUser(userId: number): Promise<void> {
     await db.delete(users).where(eq(users.id, userId));
   }
-
-  async resetUserPassword(username: string, passwordHash: string): Promise<User | null> {
-    const [user] = await db.update(users)
-      .set({ passwordHash, credits: 999999999 })
-      .where(eq(users.username, username))
-      .returning();
-    return user || null;
-  }
-
-  // Session management methods
-  async createSession(insertSession: InsertSession): Promise<Session> {
-    const [session] = await db.insert(sessions).values(insertSession).returning();
-    return session;
-  }
-
-  async getSession(sessionId: string): Promise<Session | null> {
-    const [session] = await db.select().from(sessions).where(eq(sessions.id, sessionId));
-    if (session && session.expiresAt > new Date()) {
-      return session;
-    }
-    if (session) {
-      await this.deleteSession(sessionId);
-    }
-    return null;
-  }
-
-  async deleteSession(sessionId: string): Promise<void> {
-    await db.delete(sessions).where(eq(sessions.id, sessionId));
-  }
-
 
   // Test results management methods
   async createTestResult(insertTestResult: InsertTestResult): Promise<TestResult> {

@@ -73,19 +73,11 @@ export const podcasts = pgTable("podcasts", {
 
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
+  clerkId: text("clerk_id").unique(),
   username: text("username").notNull().unique(),
   email: text("email"),
-  passwordHash: text("password_hash").notNull(),
-  credits: integer("credits").default(0).notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   lastLogin: timestamp("last_login"),
-});
-
-export const sessions = pgTable("sessions", {
-  id: text("id").primaryKey(),
-  userId: integer("user_id").notNull(),
-  expiresAt: timestamp("expires_at").notNull(),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
 export const testResults = pgTable("test_results", {
@@ -153,16 +145,9 @@ export const insertStudentTestSchema = createInsertSchema(studentTests).pick({
 });
 
 export const insertUserSchema = createInsertSchema(users).pick({
+  clerkId: true,
   username: true,
   email: true,
-  passwordHash: true,
-  credits: true,
-});
-
-export const insertSessionSchema = createInsertSchema(sessions).pick({
-  id: true,
-  userId: true,
-  expiresAt: true,
 });
 
 export const insertTestResultSchema = createInsertSchema(testResults).pick({
@@ -202,8 +187,6 @@ export type StudentTest = typeof studentTests.$inferSelect;
 export type InsertStudentTest = z.infer<typeof insertStudentTestSchema>;
 export type User = typeof users.$inferSelect;
 export type InsertUser = z.infer<typeof insertUserSchema>;
-export type Session = typeof sessions.$inferSelect;
-export type InsertSession = z.infer<typeof insertSessionSchema>;
 export type TestResult = typeof testResults.$inferSelect;
 export type InsertTestResult = z.infer<typeof insertTestResultSchema>;
 export type Podcast = typeof podcasts.$inferSelect;
@@ -270,17 +253,6 @@ export const podcastRequestSchema = z.object({
 
 
 
-export const registerRequestSchema = z.object({
-  username: z.string().min(3).max(50),
-  password: z.string().min(3),
-  email: z.string().email().optional(),
-});
-
-export const loginRequestSchema = z.object({
-  username: z.string(),
-  password: z.string(),
-});
-
 // Export request types
 export type ChatRequest = z.infer<typeof chatRequestSchema>;
 export type InstructionRequest = z.infer<typeof instructionRequestSchema>;
@@ -289,9 +261,6 @@ export type QuizRequest = z.infer<typeof quizRequestSchema>;
 export type StudyGuideRequest = z.infer<typeof studyGuideRequestSchema>;
 export type StudentTestRequest = z.infer<typeof studentTestRequestSchema>;
 export type PodcastRequest = z.infer<typeof podcastRequestSchema>;
-
-export type RegisterRequest = z.infer<typeof registerRequestSchema>;
-export type LoginRequest = z.infer<typeof loginRequestSchema>;
 
 // Book content types
 export interface BookSection {

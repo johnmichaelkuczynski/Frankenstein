@@ -104,7 +104,7 @@ export function PodcastModal({ isOpen, onClose, sourceText, selectedModel }: Pod
       if (data.isPreview) {
         toast({
           title: "Preview Generated",
-          description: "Register and purchase credits to access the full podcast with audio.",
+          description: "Sign in to access the full podcast with audio.",
           variant: "default",
         });
       } else {
@@ -396,7 +396,7 @@ export function PodcastModal({ isOpen, onClose, sourceText, selectedModel }: Pod
                     Preview Mode - Limited Access
                   </h4>
                   <p className="text-sm text-yellow-700 dark:text-yellow-300">
-                    You're seeing a preview of the podcast script. Register and purchase credits to access the full script and downloadable audio.
+                    You're seeing a preview of the podcast script. Sign in to access the full script and downloadable audio.
                   </p>
                 </div>
               )}

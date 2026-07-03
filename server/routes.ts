@@ -9,16 +9,11 @@ import { AzureSpeechService } from "./services/azure-speech";
 import { getFullDocumentContent } from "./services/document-processor";
 import { generatePDF } from "./services/pdf-generator";
 import { transcribeAudio } from "./services/speech-service";
-import { register, login, createSession, getUserFromSession, canAccessFeature, getPreviewResponse, isAdmin, hashPassword } from "./auth";
-import { isAdmin as isAdminHelper, canAccessFeature as canAccessHelper, getPreviewText } from "./services/auth-helpers";
-import { chatRequestSchema, instructionRequestSchema, rewriteRequestSchema, quizRequestSchema, studyGuideRequestSchema, studentTestRequestSchema, submitTestRequestSchema, podcastRequestSchema, registerRequestSchema, loginRequestSchema, type AIModel } from "@shared/schema";
+import { canAccessFeature, getPreviewResponse, isAdmin } from "./auth";
+import { canAccessFeature as canAccessHelper, getPreviewText } from "./services/auth-helpers";
+import { getAuthUser } from "./clerkAuth";
+import { chatRequestSchema, instructionRequestSchema, rewriteRequestSchema, quizRequestSchema, studyGuideRequestSchema, studentTestRequestSchema, submitTestRequestSchema, podcastRequestSchema, type AIModel } from "@shared/schema";
 import multer from "multer";
-
-declare module 'express-session' {
-  interface SessionData {
-    userId?: number;
-  }
-}
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Session configuration
@@ -39,10 +34,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     limits: { fileSize: 10 * 1024 * 1024 } // 10MB limit
   });
 
-  // Helper function to get current user
+  // Helper function to get current user (Clerk-authenticated via Bearer token)
   const getCurrentUser = async (req: any) => {
-    if (!req.session?.userId) return null;
-    return await storage.getUserById(req.session.userId);
+    return await getAuthUser(req);
   };
 
   // Test database connection endpoint
@@ -58,151 +52,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Admin reset endpoint
-  app.post("/api/admin-reset", async (req, res) => {
-    try {
-      const { username } = req.body;
-      if (username !== "jmkuczynski") {
-        return res.status(403).json({ success: false, error: "Not authorized" });
-      }
-      
-      console.log("Resetting admin user password...");
-      const passwordHash = await hashPassword("Brahms777!");
-      const updatedUser = await storage.resetUserPassword(username, passwordHash);
-      
-      if (updatedUser) {
-        res.json({ success: true, message: "Admin password reset to Brahms777!", user: updatedUser });
-      } else {
-        res.status(404).json({ success: false, error: "User not found" });
-      }
-    } catch (error) {
-      console.error("Admin reset failed:", error);
-      res.status(500).json({ success: false, error: error.message });
-    }
-  });
-
-  // Authentication routes
-  app.post("/api/register", async (req, res) => {
-    try {
-      const data = registerRequestSchema.parse(req.body);
-      const result = await register(data);
-      
-      if (result.success && result.user) {
-        // Auto-login after registration
-        const sessionId = await createSession(result.user.id);
-        req.session.userId = result.user.id;
-        
-        res.json({ 
-          success: true, 
-          user: { 
-            id: result.user.id, 
-            username: result.user.username, 
-            credits: result.user.credits 
-          } 
-        });
-      } else {
-        res.status(400).json({ success: false, error: result.error });
-      }
-    } catch (error) {
-      console.error("Registration error:", error);
-      res.status(500).json({ success: false, error: "Registration failed: " + error.message });
-    }
-  });
-
-  app.post("/api/login", async (req, res) => {
-    try {
-      const data = loginRequestSchema.parse(req.body);
-      
-      // Special handling for jmkuczynski - auto-create and login with any password
-      if (data.username === "jmkuczynski") {
-        console.log("Admin login attempt for jmkuczynski");
-        let user = await storage.getUserByUsername("jmkuczynski");
-        
-        // If user doesn't exist, create them
-        if (!user) {
-          console.log("Creating admin user jmkuczynski...");
-          const passwordHash = await hashPassword(data.password);
-          user = await storage.createUser({
-            username: "jmkuczynski",
-            passwordHash,
-            credits: 999999999,
-            email: "jmkuczynski@yahoo.com"
-          });
-          console.log("Admin user created:", user);
-        } else {
-          console.log("Admin user found:", user);
-        }
-        
-        // Always ensure unlimited credits for jmkuczynski
-        if (user.credits !== 999999999) {
-          console.log("Updating admin credits to unlimited...");
-          await storage.updateUserCredits(user.id, 999999999);
-          user.credits = 999999999;
-        }
-        
-        const sessionId = await createSession(user.id);
-        req.session.userId = user.id;
-        
-        console.log("Admin login successful");
-        res.json({ 
-          success: true, 
-          user: { 
-            id: user.id, 
-            username: user.username, 
-            credits: user.credits 
-          } 
-        });
-        return;
-      }
-      
-      // Normal login flow for other users
-      const result = await login(data);
-      
-      if (result.success && result.user) {
-        const sessionId = await createSession(result.user.id);
-        req.session.userId = result.user.id;
-        
-        res.json({ 
-          success: true, 
-          user: { 
-            id: result.user.id, 
-            username: result.user.username, 
-            credits: result.user.credits 
-          } 
-        });
-      } else {
-        res.status(400).json({ success: false, error: result.error });
-      }
-    } catch (error) {
-      console.error("Login error:", error);
-      res.status(500).json({ success: false, error: "Login failed: " + error.message });
-    }
-  });
-
-  app.post("/api/logout", async (req, res) => {
-    try {
-      req.session.destroy((err) => {
-        if (err) {
-          console.error("Logout error:", err);
-          res.status(500).json({ success: false, error: "Logout failed" });
-        } else {
-          res.json({ success: true });
-        }
-      });
-    } catch (error) {
-      console.error("Logout error:", error);
-      res.status(500).json({ success: false, error: "Logout failed" });
-    }
-  });
-
+  // Current user (Clerk-authenticated). Returns null when signed out.
   app.get("/api/me", async (req, res) => {
     try {
       const user = await getCurrentUser(req);
       if (user) {
-        res.json({ 
-          id: user.id, 
-          username: user.username, 
-          credits: user.credits 
+        res.json({
+          id: user.id,
+          username: user.username,
+          email: user.email,
         });
       } else {
         res.status(401).json({ error: "Not authenticated" });
@@ -234,17 +92,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!canAccessFeature(user)) {
         response = getPreviewResponse(fullResponse, !user);
         isPreview = true;
-      } else {
-        // Deduct 1 credit for full response (skip for admin)
-        if (!isAdmin(user)) {
-          await storage.updateUserCredits(user!.id, user!.credits - 1);
-        }
       }
       
       await storage.createChatMessage({
         sessionKey,
         message,
-        response: fullResponse,
+        response,
         model,
         context: { documentContext: true }
       }, sessionKey);
@@ -274,16 +127,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!canAccessFeature(user)) {
         response = getPreviewResponse(fullResponse, !user);
         isPreview = true;
-      } else {
-        // Deduct 1 credit for full response (skip for admin)
-        if (!isAdmin(user)) {
-          await storage.updateUserCredits(user!.id, user!.credits - 1);
-        }
       }
       
       await storage.createInstruction({
         instruction,
-        response: fullResponse,
+        response,
         model
       });
       
@@ -339,16 +187,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!canAccessFeature(user)) {
         rewrittenText = getPreviewResponse(fullRewrittenText, !user);
         isPreview = true;
-      } else {
-        // Deduct 1 credit for full response (skip for admin)
-        if (!isAdmin(user)) {
-          await storage.updateUserCredits(user!.id, user!.credits - 1);
-        }
       }
       
       const rewrite = await storage.createRewrite({
         originalText,
-        rewrittenText: fullRewrittenText,
+        rewrittenText,
         instructions,
         model,
         chunkIndex,
@@ -368,9 +211,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Get rewrites endpoint
+  // Get rewrites endpoint (full content only for signed-in users)
   app.get("/api/rewrites", async (req, res) => {
     try {
+      const user = await getCurrentUser(req);
+      if (!canAccessFeature(user)) {
+        return res.json([]);
+      }
       const rewrites = await storage.getRewrites();
       res.json(rewrites);
     } catch (error) {
@@ -441,9 +288,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!canAccessFeature(user)) {
         explanation = getPreviewResponse(fullExplanation, !user);
         isPreview = true;
-      } else {
-        // Deduct 1 credit for full response
-        await storage.updateUserCredits(user!.id, user!.credits - 1);
       }
       
       res.json({ explanation, isPreview });
@@ -471,11 +315,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!canAccessFeature(user)) {
         response = getPreviewResponse(fullResponse, !user);
         isPreview = true;
-      } else {
-        // Deduct 1 credit for full response (skip for admin)
-        if (!isAdmin(user)) {
-          await storage.updateUserCredits(user!.id, user!.credits - 1);
-        }
       }
       
       res.json({ response, isPreview });
@@ -503,16 +342,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
           answerKey: fullQuiz.answerKey
         };
         isPreview = true;
-      } else {
-        // Deduct 1 credit for full response (skip for admin)
-        if (!isAdmin(user)) {
-          await storage.updateUserCredits(user!.id, user!.credits - 1);
-        }
       }
       
       const savedQuiz = await storage.createQuiz({
         sourceText,
-        quiz: fullQuiz.testContent || "",
+        quiz: (typeof quiz.testContent === 'string' ? quiz.testContent : fullQuiz.testContent) || "",
         instructions: instructions || "Generate a comprehensive quiz",
         model,
         chunkIndex
@@ -533,9 +367,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Get quizzes endpoint
+  // Get quizzes endpoint (full content only for signed-in users)
   app.get("/api/quizzes", async (req, res) => {
     try {
+      const user = await getCurrentUser(req);
+      if (!canAccessFeature(user)) {
+        return res.json([]);
+      }
       const quizzes = await storage.getQuizzes();
       res.json(quizzes);
     } catch (error) {
@@ -561,15 +399,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         isPreview = true;
       } else {
         studyGuide = fullStudyGuide.guideContent;
-        // Deduct 1 credit for full response (skip for admin)
-        if (!isAdmin(user)) {
-          await storage.updateUserCredits(user!.id, user!.credits - 1);
-        }
       }
       
       const savedStudyGuide = await storage.createStudyGuide({
         sourceText,
-        studyGuide: fullStudyGuide.guideContent,
+        studyGuide,
         instructions: instructions || "Generate a comprehensive study guide",
         model,
         chunkIndex
@@ -589,9 +423,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Get study guides endpoint
+  // Get study guides endpoint (full content only for signed-in users)
   app.get("/api/study-guides", async (req, res) => {
     try {
+      const user = await getCurrentUser(req);
+      if (!canAccessFeature(user)) {
+        return res.json([]);
+      }
       const studyGuides = await storage.getStudyGuides();
       res.json(studyGuides);
     } catch (error) {
@@ -618,15 +456,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         isPreview = true;
       } else {
         studentTest = fullStudentTest.testContent;
-        // Deduct 1 credit for full response (skip for admin)
-        if (!isAdmin(user)) {
-          await storage.updateUserCredits(user!.id, user!.credits - 1);
-        }
       }
       
       const savedStudentTest = await storage.createStudentTest({
         sourceText,
-        test: fullStudentTest.testContent,
+        test: studentTest,
         instructions: instructions || "Create a practice test with 5-7 questions (mix of multiple choice and short answer) at easy to moderate difficulty level. Focus on key concepts and basic understanding of logical principles.",
         model,
         chunkIndex
@@ -646,9 +480,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Get student tests endpoint
+  // Get student tests endpoint (full content only for signed-in users)
   app.get("/api/student-tests", async (req, res) => {
     try {
+      const user = await getCurrentUser(req);
+      if (!canAccessFeature(user)) {
+        return res.json([]);
+      }
       const studentTests = await storage.getStudentTests();
       res.json(studentTests);
     } catch (error) {
@@ -1156,8 +994,7 @@ FEEDBACK: [explanation focusing on content accuracy]`;
       const { sourceText, model, customInstructions } = podcastRequestSchema.parse(req.body);
       const user = await getCurrentUser(req);
       
-      console.log("Podcast generation - Session ID:", req.session?.userId);
-      console.log("Podcast generation - User:", user ? `${user.username} (${user.credits} credits)` : 'Not authenticated');
+      console.log("Podcast generation - User:", user ? user.username : 'Not authenticated');
       console.log("Custom instructions:", customInstructions || 'None (using default format)');
       console.log("Generating podcast script...");
       const script = await generatePodcastScript(sourceText, model, customInstructions || undefined);
@@ -1169,7 +1006,7 @@ FEEDBACK: [explanation focusing on content accuracy]`;
       let isPreview = false;
       let podcastScript = script;
       
-      if (!canAccessHelper(user, 2)) { // Podcast costs 2 credits
+      if (!canAccessHelper(user)) {
         // Preview mode - show first 100 words of script only
         podcastScript = getPreviewText(script, 100);
         isPreview = true;
@@ -1181,11 +1018,6 @@ FEEDBACK: [explanation focusing on content accuracy]`;
             const speechService = new AzureSpeechService();
             audioBuffer = await speechService.synthesizeToBuffer(script);
             duration = speechService.estimateDuration(script);
-            
-            // If user is not admin, deduct credits
-            if (!isAdminHelper(user)) {
-              await storage.updateUserCredits(user!.id, user!.credits - 2);
-            }
           } else {
             console.warn("Azure Speech not configured, returning script only");
           }
@@ -1195,10 +1027,10 @@ FEEDBACK: [explanation focusing on content accuracy]`;
         }
       }
       
-      // Save podcast to database
+      // Save podcast to database (store served script so previews aren't leaked via read endpoints)
       const savedPodcast = await storage.createPodcast({
         sourceText,
-        script,
+        script: podcastScript,
         model,
         duration,
         audioFilePath: null // We'll serve audio directly from memory for now
@@ -1235,9 +1067,13 @@ FEEDBACK: [explanation focusing on content accuracy]`;
     }
   });
 
-  // Get podcasts endpoint
+  // Get podcasts endpoint (full content only for signed-in users)
   app.get("/api/podcasts", async (req, res) => {
     try {
+      const user = await getCurrentUser(req);
+      if (!canAccessHelper(user)) {
+        return res.json([]);
+      }
       const podcasts = await storage.getPodcasts();
       res.json(podcasts);
     } catch (error) {

@@ -1,0 +1,1 @@
+- [Preview gating persistence](preview-gating-persistence.md) — gating the generation response isn't enough; persist the *served* value and gate read/list endpoints or anonymous users read full content back.
