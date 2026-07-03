@@ -38,5 +38,5 @@ waitForPort = 5000
 
 [agent]
 stack = "FULLSTACK_JS"
-integrations = ["javascript_openai_ai_integrations:2.0.0"]
+integrations = ["javascript_openai_ai_integrations:2.0.0", "clerk:1.0.0"]
 expertMode = true
